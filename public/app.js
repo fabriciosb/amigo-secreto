@@ -1,0 +1,289 @@
+"use strict";
+
+const $ = (selector) => document.querySelector(selector);
+const dialog = $("#dialog");
+const body = $("#dialog-body");
+const states = { new: "Ainda não aberto", locked: "Protegido por PIN", open: "Aberto sem PIN" };
+let group = null;
+let token = "";
+let view = "";
+let setupId = crypto.randomUUID();
+let rosterVersion = 0;
+let homeVersion = 0;
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, char => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[char]);
+}
+
+async function api(path, { data, authorization, method } = {}) {
+  const headers = {};
+  if (data !== undefined) headers["Content-Type"] = "application/json";
+  if (authorization) headers.Authorization = authorization;
+  let response;
+  try {
+    response = await fetch((window.AMIGO_API || "") + "/api/groups" + path, {
+      method: method || (data === undefined ? "GET" : "POST"),
+      headers, body: data === undefined ? undefined : JSON.stringify(data),
+      cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer"
+    });
+  } catch {
+    throw new Error("Não foi possível conectar. Confira sua conexão e tente novamente.");
+  }
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const err = new Error(result.detail || "O serviço está indisponível. Tente novamente.");
+    err.status = response.status;
+    throw err;
+  }
+  return result;
+}
+
+function clearDialog() {
+  if (dialog.open) dialog.close();
+  body.replaceChildren();
+}
+
+function modal(html) {
+  body.innerHTML = html;
+  if (!dialog.open) dialog.showModal();
+  const focus = body.querySelector("input:not([type=radio]), button");
+  if (focus) focus.focus({ preventScroll: true });
+}
+
+function showError(form, message) {
+  const p = form.querySelector(".error");
+  p.textContent = message;
+  p.hidden = !message;
+}
+
+function display(viewName) {
+  view = viewName;
+  for (const section of ["home", "admin", "roster"]) {
+    $("#" + section).hidden = section !== view;
+  }
+}
+
+function closeModal() {
+  clearDialog();
+  if (view === "roster") refreshRoster();
+}
+
+$("#close-dialog").onclick = closeModal;
+dialog.addEventListener("cancel", event => { event.preventDefault(); closeModal(); });
+
+function route() {
+  clearDialog();
+  const hash = location.hash;
+  if (hash === "#grupo" && group && token) {
+    display("roster");
+    $("#roster-title").textContent = group.name;
+    refreshRoster();
+  } else {
+    group = null;
+    token = "";
+    $("#members").replaceChildren();
+    $("#roster-title").textContent = "";
+    if (hash === "#administrador") {
+      display("admin");
+    } else {
+      $("#setup").reset();
+      showError($("#setup"), "");
+      display("home");
+      loadGroups();
+      if (hash === "#grupos") $("#grupos").scrollIntoView();
+    }
+  }
+  if (hash !== "#grupos") window.scrollTo(0, 0);
+}
+
+function emptyBox(title, message) {
+  return '<div class="empty"><span class="avatar" aria-hidden="true">✉</span><div><strong>' +
+    escapeHtml(title) + '</strong><p>' + escapeHtml(message) + '</p></div></div>';
+}
+
+function listButton(name, state) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "row";
+  const initials = Array.from(name.trim())[0].toLocaleUpperCase("pt-BR");
+  button.innerHTML = '<span aria-hidden="true" class="avatar ' + (state ? "state-" + state : "") +
+    '">' + escapeHtml(initials) + '</span><span class="member-text"><strong>' + escapeHtml(name) +
+    '</strong>' + (state ? '<span class="status">' + states[state] + '</span>' : "") +
+    '</span><span class="chevron" aria-hidden="true">›</span>';
+  return button;
+}
+
+async function loadGroups() {
+  const version = ++homeVersion;
+  const container = $("#groups");
+  try {
+    const groups = await api("");
+    if (version !== homeVersion || view !== "home") return;
+    container.className = "rows";
+    container.replaceChildren();
+    if (!groups.length) {
+      container.innerHTML = emptyBox("Nenhum grupo disponível", "Os grupos aparecem aqui assim que o administrador finaliza o sorteio.");
+    }
+    for (const item of groups) {
+      const button = listButton(item.name);
+      button.onclick = () => joinDialog(item);
+      container.append(button);
+    }
+  } catch (err) {
+    if (version !== homeVersion || view !== "home") return;
+    container.innerHTML = emptyBox("Não foi possível carregar os grupos", err.message) +
+      '<button class="button" type="button">Tentar novamente</button>';
+    container.querySelector("button").onclick = loadGroups;
+  }
+}
+
+const errorSlot = '<p class="error" role="alert" hidden></p>';
+
+function joinDialog(item, message = "") {
+  modal('<h2 id="dialog-title">' + escapeHtml(item.name) + '</h2><p>' +
+    escapeHtml(message || "Digite o código compartilhado pelo administrador para ver os participantes.") +
+    '</p><form><label>Código do grupo<input name="code" type="password" required maxlength="128" autocomplete="off"></label>' +
+    errorSlot + '<button class="button primary">Entrar no grupo →</button></form>');
+  const form = body.querySelector("form");
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const button = form.querySelector("button");
+    button.disabled = true;
+    try {
+      const result = await api("/" + item.id + "/join", { data: { passcode: form.elements.code.value } });
+      if (!form.isConnected) return;
+      group = item;
+      token = result.token;
+      clearDialog();
+      if (location.hash === "#grupo") route();
+      else location.hash = "grupo";
+    } catch (err) {
+      if (form.isConnected) showError(form, err.message);
+    } finally { button.disabled = false; }
+  };
+}
+
+async function refreshRoster() {
+  const version = ++rosterVersion;
+  const current = group;
+  if (!current || !token) return;
+  try {
+    const players = await api("/" + current.id + "/players", { authorization: "Bearer " + token });
+    if (group !== current || view !== "roster" || version !== rosterVersion) return;
+    const container = $("#members");
+    container.replaceChildren();
+    for (const player of players) {
+      const button = listButton(player.name, player.state);
+      button.onclick = () => participantDialog(player);
+      container.append(button);
+    }
+  } catch (err) {
+    if (group !== current || view !== "roster" || version !== rosterVersion) return;
+    $("#members").replaceChildren();
+    if (err.status === 401) expireSession(current);
+    else {
+      $("#members").innerHTML = emptyBox("Não foi possível carregar os nomes", err.message) +
+        '<button class="button" type="button">Tentar novamente</button>';
+      $("#members button").onclick = refreshRoster;
+    }
+  }
+}
+
+function expireSession(item) {
+  clearDialog();
+  token = "";
+  group = null;
+  history.replaceState(null, "", "#inicio");
+  route();
+  joinDialog(item, "Sua sessão terminou. Digite o código para entrar novamente.");
+}
+
+const pinInput = '<label id="pin-field">PIN de 6 dígitos<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" required autocomplete="off"></label>';
+
+function participantDialog(player) {
+  const isNew = player.state === "new";
+  const firstOptions = '<label class="check"><input type="checkbox" required>Este é o meu nome</label>' +
+    '<fieldset><legend>Como deseja abrir?</legend><label class="choice"><input type="radio" name="mode" value="protect" checked>Criar PIN de 6 dígitos</label>' +
+    '<label class="choice"><input type="radio" name="mode" value="open">Continuar sem PIN</label></fieldset>';
+  const intro = isNew ? "Qualquer pessoa com o código do grupo pode abrir um nome pela primeira vez. Crie um PIN para proteger as próximas consultas ou deixe seu resultado acessível ao grupo." :
+    player.state === "locked" ? "Digite seu PIN para consultar o sorteio." : "Este nome foi aberto sem PIN.";
+  modal('<h2 id="dialog-title">' + escapeHtml(player.name) + '</h2><p>' + intro + '</p><form>' +
+    (isNew ? firstOptions : "") + (player.state !== "open" ? pinInput : "") + errorSlot +
+    '<button class="button primary">Revelar amigo secreto →</button></form>');
+  const form = body.querySelector("form");
+  if (isNew) form.onchange = () => {
+    const protect = form.elements.mode.value === "protect";
+    form.querySelector("#pin-field").hidden = !protect;
+    form.elements.pin.disabled = !protect;
+    if (!protect) form.elements.pin.value = "";
+  };
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const button = form.querySelector("button");
+    button.disabled = true;
+    const current = group;
+    const data = { action: isNew ? form.elements.mode.value : "reopen" };
+    if (form.elements.pin && !form.elements.pin.disabled) data.pin = form.elements.pin.value;
+    try {
+      const result = await api("/" + current.id + "/players/" + player.id + "/reveal",
+        { data, authorization: "Bearer " + token });
+      if (!form.isConnected || group !== current || document.hidden) return;
+      modal('<h2 id="dialog-title">Você tirou…</h2><div class="reveal"><span aria-hidden="true">✷</span><strong>' +
+        escapeHtml(result.recipient) + '</strong></div><button class="button primary full">Ocultar e voltar</button>');
+      body.querySelector("button").onclick = closeModal;
+    } catch (err) {
+      if (!form.isConnected || group !== current) return;
+      if (err.status === 401) expireSession(current);
+      else if (err.status === 409) {
+        modal('<h2 id="dialog-title">Nome atualizado</h2><p>' + escapeHtml(err.message) +
+          '</p><button class="button primary full">Voltar à lista</button>');
+        body.querySelector("button").onclick = closeModal;
+      } else showError(form, err.message);
+    } finally { button.disabled = false; }
+  };
+}
+
+$("#setup").onsubmit = async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const fields = form.elements;
+  const players = fields.players.value.split(/\r?\n/).map(n => n.trim()).filter(Boolean);
+  if (players.length < 2 || players.length > 49) {
+    showError(form, "Informe de 2 a 49 participantes."); return;
+  }
+  const normalized = players.map(n => n.normalize("NFC").replace(/\s+/g, " ").toLocaleLowerCase("pt-BR"));
+  if (new Set(normalized).size !== players.length) {
+    showError(form, "Há nomes repetidos. Use um sobrenome ou apelido."); return;
+  }
+  showError(form, "");
+  const button = form.querySelector("button");
+  button.disabled = true;
+  try {
+    const admin = btoa(String.fromCharCode(...new TextEncoder().encode("admin:" + fields.admin.value)));
+    const result = await api("", { authorization: "Basic " + admin, data: {
+      request_id: setupId, group: fields.group.value, passcode: fields.passcode.value, players
+    } });
+    setupId = crypto.randomUUID();
+    form.reset();
+    if (view !== "admin") return;
+    history.replaceState(null, "", "#inicio");
+    route();
+    modal('<h2 id="dialog-title">Sorteio pronto!</h2><p>O grupo <strong>' + escapeHtml(result.name) +
+      '</strong> já está na página inicial. Compartilhe o código com os participantes.</p>' +
+      '<button class="button primary full">Voltar aos grupos</button>');
+    body.querySelector("button").onclick = closeModal;
+  } catch (err) { showError(form, err.message); }
+  finally { button.disabled = false; }
+};
+
+window.addEventListener("hashchange", route);
+window.addEventListener("pagehide", () => { clearDialog(); token = ""; group = null; $("#members").replaceChildren(); });
+window.addEventListener("pageshow", event => { if (event.persisted) route(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && body.querySelector(".reveal")) clearDialog();
+  if (!document.hidden && view === "roster") refreshRoster();
+  if (!document.hidden && view === "home") loadGroups();
+});
+route();

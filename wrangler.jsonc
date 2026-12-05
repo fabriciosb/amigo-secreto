@@ -1,0 +1,17 @@
+{
+	"name": "amigo-secreto-api",
+	"main": "src/worker.py",
+	"compatibility_date": "2026-12-05",
+	"compatibility_flags": [
+		"python_workers"
+	],
+	"workers_dev": true,
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "amigo-secreto",
+			"migrations_dir": "migrations",
+			"database_id": "39d85df1-d1a4-46ee-a3b7-28387481f231"
+		}
+	]
+}

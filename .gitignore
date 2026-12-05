@@ -1,0 +1,13 @@
+.DS_Store
+.env
+.dev.vars*
+.venv/
+__pycache__/
+*.pyc
+.local/
+.wrangler/
+.wrangler-venv/
+.python-workers/
+node_modules/
+.venv-workers/
+python_modules/
