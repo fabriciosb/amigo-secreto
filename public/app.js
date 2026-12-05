@@ -4,6 +4,10 @@ const $ = (selector) => document.querySelector(selector);
 const dialog = $("#dialog");
 const body = $("#dialog-body");
 const states = { new: "Ainda não aberto", locked: "Protegido por PIN", open: "Aberto sem PIN" };
+const siteRoot = new URL(document.documentElement.dataset.root, location.origin);
+const pagePath = location.pathname.slice(siteRoot.pathname.length).replace(/\/$/, "");
+const pageOwner = pagePath === "index.html" ? "" : pagePath;
+if (pageOwner) $("#group-heading").textContent = "Grupos de " + pageOwner;
 let group = null;
 let token = "";
 let view = "";
@@ -17,13 +21,13 @@ function escapeHtml(value) {
   })[char]);
 }
 
-async function api(path, { data, authorization, method } = {}) {
+async function requestApi(path, { data, authorization, method } = {}) {
   const headers = {};
   if (data !== undefined) headers["Content-Type"] = "application/json";
   if (authorization) headers.Authorization = authorization;
   let response;
   try {
-    response = await fetch((window.AMIGO_API || "") + "/api/groups" + path, {
+    response = await fetch((window.AMIGO_API || "") + "/api" + path, {
       method: method || (data === undefined ? "GET" : "POST"),
       headers, body: data === undefined ? undefined : JSON.stringify(data),
       cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer"
@@ -38,6 +42,10 @@ async function api(path, { data, authorization, method } = {}) {
     throw err;
   }
   return result;
+}
+
+function api(path, options) {
+  return requestApi("/groups" + path, options);
 }
 
 function clearDialog() {
@@ -87,6 +95,7 @@ function route() {
     $("#roster-title").textContent = "";
     if (hash === "#administrador") {
       display("admin");
+      enterPanel();
     } else {
       $("#setup").reset();
       showError($("#setup"), "");
@@ -119,12 +128,12 @@ async function loadGroups() {
   const version = ++homeVersion;
   const container = $("#groups");
   try {
-    const groups = await api("");
+    const groups = await api(pageOwner ? "?owner=" + encodeURIComponent(pageOwner) : "");
     if (version !== homeVersion || view !== "home") return;
     container.className = "rows";
     container.replaceChildren();
     if (!groups.length) {
-      container.innerHTML = emptyBox("Nenhum grupo disponível", "Os grupos aparecem aqui assim que o administrador finaliza o sorteio.");
+      container.innerHTML = emptyBox("Nenhum grupo disponível", "Os grupos aparecem aqui assim que o organizador finaliza o sorteio.");
     }
     for (const item of groups) {
       const button = listButton(item.name);
@@ -133,6 +142,10 @@ async function loadGroups() {
     }
   } catch (err) {
     if (version !== homeVersion || view !== "home") return;
+    if (err.status === 404) {
+      container.innerHTML = emptyBox("Organizador não encontrado", "Confira o endereço compartilhado.");
+      return;
+    }
     container.innerHTML = emptyBox("Não foi possível carregar os grupos", err.message) +
       '<button class="button" type="button">Tentar novamente</button>';
     container.querySelector("button").onclick = loadGroups;
@@ -261,19 +274,15 @@ $("#setup").onsubmit = async event => {
   const button = form.querySelector("button");
   button.disabled = true;
   try {
-    const admin = btoa(String.fromCharCode(...new TextEncoder().encode("admin:" + fields.admin.value)));
-    const result = await api("", { authorization: "Basic " + admin, data: {
+    const result = await panelRequest("/groups", { data: {
       request_id: setupId, group: fields.group.value, passcode: fields.passcode.value, players
     } });
     setupId = crypto.randomUUID();
     form.reset();
     if (view !== "admin") return;
-    history.replaceState(null, "", "#inicio");
-    route();
-    modal('<h2 id="dialog-title">Sorteio pronto!</h2><p>O grupo <strong>' + escapeHtml(result.name) +
-      '</strong> já está na página inicial. Compartilhe o código com os participantes.</p>' +
-      '<button class="button primary full">Voltar aos grupos</button>');
-    body.querySelector("button").onclick = closeModal;
+    $("#new-group").open = false;
+    await refreshPanel();
+    $("#panel-message").textContent = "Sorteio pronto! Compartilhe sua página e o código do grupo " + result.name + ".";
   } catch (err) { showError(form, err.message); }
   finally { button.disabled = false; }
 };
@@ -286,4 +295,4 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden && view === "roster") refreshRoster();
   if (!document.hidden && view === "home") loadGroups();
 });
-route();
+window.addEventListener("DOMContentLoaded", route);

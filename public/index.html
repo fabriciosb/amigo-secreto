@@ -1,20 +1,21 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-root="/">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#faf9f5">
   <meta name="description" content="Organize um amigo secreto e descubra quem você vai presentear.">
   <title>Amigo Secreto</title>
-  <link rel="stylesheet" href="./style.css">
-  <script defer src="./config.js"></script>
-  <script defer src="./app.js"></script>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/config.js"></script>
+  <script defer src="/app.js"></script>
+  <script defer src="/panel.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Pular para o conteúdo</a>
   <header class="topbar"><div class="shell topbar-inner">
     <a class="brand" href="#inicio" aria-label="Amigo Secreto, início"><span class="logo-box" aria-hidden="true">✦</span>Amigo Secreto</a>
-    <nav aria-label="Principal"><a class="nav-admin" href="#administrador"><span class="key-icon" aria-hidden="true"></span>Área do administrador</a></nav>
+    <nav aria-label="Principal"><a class="nav-admin" href="#administrador"><span class="key-icon" aria-hidden="true"></span>Painel do organizador</a></nav>
   </div></header>
   <main class="shell" id="main">
     <section id="home">
@@ -46,11 +47,25 @@
     </section>
     <section id="admin" class="inner-page" hidden>
       <a class="back" href="#inicio">← Voltar ao início</a>
-      <div class="panel">
-        <h1>Organize um <em>sorteio.</em></h1>
-        <p>Defina o grupo e confira os nomes antes de sortear.</p>
+      <div class="panel" id="signin">
+        <h1>Entrar no painel</h1>
+        <form id="login-form">
+          <label>Login<input name="login" required autocomplete="username" maxlength="40" autocapitalize="none" spellcheck="false"></label>
+          <label>Senha<input name="password" type="password" required autocomplete="current-password" maxlength="128"></label>
+          <p class="error" role="alert" hidden></p>
+          <button class="button primary">Entrar</button>
+        </form>
+      </div>
+      <div class="panel" id="management" hidden>
+        <h1>Painel do organizador</h1>
+        <p id="identity"></p>
+        <div class="actions"><a id="my-link" class="button">Minha página</a>
+          <button id="copy-link" class="button">Copiar link</button>
+          <button id="signout" class="button">Sair do painel</button></div>
+        <p id="panel-message" role="status"></p>
+        <h2>Meus grupos</h2><div id="my-groups" class="rows"></div>
+        <details id="new-group"><summary>Criar grupo</summary>
         <form id="setup">
-          <label>Senha do administrador<input required type="password" name="admin" maxlength="128" autocomplete="current-password"></label>
           <label>Nome do grupo<input required name="group" maxlength="80" placeholder="Ex.: Natal em família"></label>
           <label>Código do grupo<input required name="passcode" type="password" maxlength="128" autocomplete="new-password" aria-describedby="code-tip"></label>
           <small id="code-tip">Compartilhe esse código com os participantes.</small>
@@ -58,7 +73,23 @@
           <small id="players-tip">Um nome por linha, de 2 a 49 pessoas. Diferencie nomes iguais com um sobrenome ou apelido.</small>
           <p class="error" role="alert" hidden></p>
           <button class="button primary" type="submit">Finalizar e sortear <span aria-hidden="true">→</span></button>
-        </form>
+        </form></details>
+        <details id="change-pass"><summary>Alterar senha</summary>
+          <form id="password-form">
+            <label>Senha atual<input name="current" type="password" autocomplete="current-password" required maxlength="128"></label>
+            <label>Nova senha<input name="password" type="password" autocomplete="new-password" required maxlength="128"></label>
+            <p class="error" role="alert" hidden></p><button class="button primary">Salvar senha</button>
+          </form>
+        </details>
+        <section id="accounts-section" hidden>
+          <h2>Organizadores</h2>
+          <details><summary>Convidar organizador</summary><form id="invite-form">
+            <label>Login do convidado<input required name="login" pattern="[a-z0-9][a-z0-9\-]{0,39}" maxlength="40" autocapitalize="none" autocomplete="off"></label>
+            <label>Senha inicial<input required name="password" type="password" maxlength="128" autocomplete="new-password"></label>
+            <p class="error" role="alert" hidden></p><button class="button primary">Criar conta</button>
+          </form></details>
+          <div id="accounts"></div>
+        </section>
       </div>
     </section>
     <section id="roster" class="inner-page" hidden>

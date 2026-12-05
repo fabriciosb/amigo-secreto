@@ -4,13 +4,19 @@
 
 ## Como jogar
 
-1. Na área do administrador, informe a senha do site, o nome do grupo, um código para compartilhar e de 2 a 49 participantes. Clique em **Finalizar e sortear**.
-2. Envie o endereço do site e o código do grupo aos participantes. Cada pessoa escolhe o grupo, digita o código e seleciona o próprio nome.
+1. Entre no painel com seu login e senha. O login principal é `admin` e usa a senha administrativa existente. Em **Criar grupo**, informe um nome, um código e de 2 a 49 participantes. Clique em **Finalizar e sortear**.
+2. Use **Copiar link** e envie sua página e o código do grupo aos participantes. Cada pessoa escolhe o grupo, digita o código e seleciona o próprio nome.
 3. Ao abrir pela primeira vez, confirme seu nome e escolha se deseja criar um PIN de seis dígitos. Use **Ocultar e voltar** ao terminar.
 
 A lista mostra **Ainda não aberto** em azul, **Protegido por PIN** em verde e **Aberto sem PIN** em âmbar. O primeiro acesso a um nome depende da confiança entre os participantes. Quem conhece o código pode abrir um nome disponível. Guarde seu PIN para consultas futuras.
 
 O servidor embaralha os nomes uma vez e liga cada pessoa à seguinte, fechando um único ciclo. A página pública exibe os nomes dos grupos. A lista de participantes exige o código e aparece em ordem alfabética. Cada consulta autorizada ao sorteio retorna apenas um destinatário.
+
+## Organizar por convite
+
+O administrador principal cria contas em **Organizadores → Convidar organizador** e entrega o login e a senha inicial em particular. Cada convidado pode trocar a senha no painel. A página principal lista os grupos do administrador. O endereço de cada convidado termina no seu login, como `/amigo-secreto/ana`. O Pages serve a aplicação por seu arquivo `404.html` nesses caminhos; a resposta inicial é HTTP 404 e a aplicação verifica a existência da conta na API.
+
+O proprietário pode excluir um grupo confirmando seu nome. O administrador pode transferir qualquer grupo, preservando sorteio, acessos e PINs. Antes de excluir uma conta, confira os grupos no painel e transfira os que deseja preservar. A exclusão remove os grupos que ainda pertencem à conta.
 
 ## Executar localmente
 

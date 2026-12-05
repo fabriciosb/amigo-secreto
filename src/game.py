@@ -2,6 +2,7 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 import secrets
 import time
 import unicodedata
@@ -101,6 +102,167 @@ async def group_draw(query, gid):
     return json.loads(rows[0]["draw"])
 
 
+class Credentials(BaseModel):
+    login: Name
+    password: Code
+
+
+class PasswordChange(BaseModel):
+    current: Code
+    password: Code
+
+
+class Transfer(BaseModel):
+    owner: str
+    destination: str
+
+
+class DeleteAccount(BaseModel):
+    groups: list[str]
+
+
+class DeleteGroup(BaseModel):
+    name: Name
+
+
+def check_new_login(login):
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", login) or login in {
+        "admin", "api", "administrador", "inicio", "grupos", "grupo", "index", "404"
+    }:
+        raise HTTPException(422, "Login inválido ou reservado. Use até 40 letras minúsculas, números ou hífens.")
+
+
+def check_password(password):
+    if not password.strip():
+        raise HTTPException(422, "Informe uma senha.")
+
+
+async def manager(request, resources, *, main_only=False):
+    query, key, admin = resources(request)
+    parts = bearer(request).split(".")
+    denied = HTTPException(401, "Entre novamente no painel.")
+    if len(parts) != 4:
+        raise denied
+    uid, revision, expiry, signature = parts
+    if (not expiry.isascii() or not expiry.isdigit() or len(expiry) > 12
+            or int(expiry) <= time.time() or not signature.isascii()
+            or not hmac.compare_digest(signature, digest(key, "manager", uid, revision, expiry))):
+        raise denied
+    rows = await query("SELECT id,login,revision FROM organizers WHERE id=? AND revision=?", uid, revision)
+    if not rows:
+        raise denied
+    if main_only and uid != "main":
+        raise HTTPException(403, "Apenas o administrador principal pode fazer isso.")
+    return rows[0]
+
+
+def add_management(app, resources):
+    @app.post("/api/panel/login")
+    async def login(request: Request, data: Credentials):
+        query, key, admin = resources(request)
+        rows = await query("SELECT * FROM organizers WHERE login=?", data.login)
+        user = rows[0] if rows else None
+        correct = False
+        if user:
+            if user["id"] == "main":
+                correct = secrets.compare_digest(admin.encode(), data.password.encode())
+            else:
+                correct = hmac.compare_digest(user["password_hash"], digest(key, "password", user["id"], data.password))
+        scope = "admin" if data.login == "admin" else "organizer/" + (user["id"] if user else "unknown")
+        await check_credential(query, scope, correct, "Login ou senha incorretos.")
+        expiry = str(int(time.time()) + SESSION_SECONDS)
+        parts = [user["id"], user["revision"], expiry]
+        return {"token": ".".join([*parts, digest(key, "manager", *parts)]), "login": user["login"]}
+
+    @app.get("/api/panel")
+    async def dashboard(request: Request):
+        user = await manager(request, resources)
+        query, _, _ = resources(request)
+        main = user["id"] == "main"
+        groups = (await query("SELECT id,name,owner_id FROM groups ORDER BY name_key") if main else
+                  await query("SELECT id,name,owner_id FROM groups WHERE owner_id=? ORDER BY name_key", user["id"]))
+        accounts = await query("SELECT id,login FROM organizers ORDER BY login") if main else []
+        return {"id": user["id"], "login": user["login"], "groups": groups, "accounts": accounts}
+
+    @app.post("/api/panel/accounts")
+    async def invite(request: Request, data: Credentials):
+        await manager(request, resources, main_only=True)
+        query, key, _ = resources(request)
+        check_new_login(data.login)
+        check_password(data.password)
+        uid = secrets.token_hex(16)
+        rows = await query("""
+            INSERT INTO organizers VALUES (?,?,?,?) ON CONFLICT DO NOTHING RETURNING id,login
+        """, uid, data.login, digest(key, "password", uid, data.password), secrets.token_hex(12))
+        if not rows:
+            raise HTTPException(409, "Esse login já está em uso.")
+        return rows[0]
+
+    @app.post("/api/panel/password")
+    async def change_password(request: Request, data: PasswordChange):
+        user = await manager(request, resources)
+        query, key, _ = resources(request)
+        uid = user["id"]
+        if uid == "main":
+            raise HTTPException(403, "A senha principal é configurada na Cloudflare.")
+        check_password(data.password)
+        current = digest(key, "password", uid, data.current)
+        matched = await query("SELECT id FROM organizers WHERE id=? AND password_hash=?", uid, current)
+        await check_credential(query, "organizer/" + uid, bool(matched), "Senha atual incorreta.")
+        rows = await query("""
+            UPDATE organizers SET password_hash=?, revision=? WHERE id=? AND password_hash=? AND revision=?
+            RETURNING id
+        """, digest(key, "password", uid, data.password), secrets.token_hex(12), uid, current, user["revision"])
+        if not rows:
+            raise HTTPException(409, "A conta mudou. Entre novamente.")
+        return {"ok": True}
+
+    @app.post("/api/panel/accounts/{uid}/delete")
+    async def delete_account(uid: str, request: Request, data: DeleteAccount):
+        await manager(request, resources, main_only=True)
+        if uid == "main":
+            raise HTTPException(403, "A conta principal é protegida.")
+        query, _, _ = resources(request)
+        # Match the exact set the admin reviewed, including newly added or transferred groups.
+        rows = await query("""
+            DELETE FROM organizers WHERE id=? AND
+              (SELECT count(*) FROM groups WHERE owner_id=?)=? AND NOT EXISTS
+              (SELECT id FROM groups WHERE owner_id=? EXCEPT SELECT value FROM json_each(?))
+            RETURNING id
+        """, uid, uid, len(set(data.groups)), uid, json.dumps(data.groups))
+        if not rows:
+            raise HTTPException(409, "A conta ou seus grupos mudaram. Confira a lista atualizada.")
+        return {"ok": True}
+
+    @app.post("/api/panel/groups/{gid}/transfer")
+    async def transfer_group(gid: str, request: Request, data: Transfer):
+        await manager(request, resources, main_only=True)
+        query, _, _ = resources(request)
+        rows = await query("""
+            UPDATE groups SET owner_id=? WHERE id=? AND owner_id=?
+            AND EXISTS (SELECT 1 FROM organizers WHERE id=?)
+            AND NOT EXISTS (SELECT 1 FROM groups other WHERE other.owner_id=?
+                            AND other.name_key=groups.name_key AND other.id<>groups.id)
+            RETURNING id
+        """, data.destination, gid, data.owner, data.destination, data.destination)
+        if not rows:
+            raise HTTPException(409, "Transferência indisponível. Verifique o proprietário e se já existe um grupo com esse nome no destino.")
+        return {"ok": True}
+
+    @app.post("/api/panel/groups/{gid}/delete")
+    async def delete_group(gid: str, request: Request, data: DeleteGroup):
+        user = await manager(request, resources)
+        query, _, _ = resources(request)
+        rows = await query("""
+            DELETE FROM groups WHERE id=? AND name=? AND owner_id=?
+            AND EXISTS (SELECT 1 FROM organizers WHERE id=groups.owner_id AND revision=?)
+            RETURNING id
+        """, gid, data.name, user["id"], user["revision"])
+        if not rows:
+            raise HTTPException(409, "Confira o nome do grupo e se ele ainda pertence à sua conta.")
+        return {"ok": True}
+
+
 def application(resources):
     """resources(request) supplies a SQL query function, a private key and the admin password."""
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -120,18 +282,34 @@ def application(resources):
         return JSONResponse({"detail": "Confira os dados informados e tente novamente."},
                             status_code=422)
 
+    add_management(app, resources)
+
     @app.get("/api/groups")
-    async def groups(request: Request):
+    async def groups(request: Request, owner: str | None = None):
         query, _, _ = resources(request)
-        rows = await query("SELECT id, name FROM groups")
+        if owner is None:
+            rows = await query("SELECT id,name FROM groups WHERE owner_id='main'")
+        else:
+            rows = await query("""
+                SELECT g.id,g.name FROM organizers o LEFT JOIN groups g ON g.owner_id=o.id
+                WHERE o.login=? AND o.id<>'main'
+            """, owner)
+            if not rows:
+                raise HTTPException(404, "Organizador não encontrado.")
+            rows = [row for row in rows if row["id"] is not None]
         return sorted(rows, key=lambda row: alphabetical(row["name"]))
 
     @app.post("/api/groups")
     async def create(request: Request, data: Setup):
         query, key, admin_password = resources(request)
-        await check_credential(query, "admin", secrets.compare_digest(
-            request.headers.get("authorization", "").encode(),
-            b"Basic " + base64.b64encode(("admin:" + admin_password).encode())), "Senha de administrador incorreta.")
+        if bearer(request):
+            user = await manager(request, resources)
+        else:
+            # Preserve the existing admin client during deployment.
+            await check_credential(query, "admin", secrets.compare_digest(
+                request.headers.get("authorization", "").encode(),
+                b"Basic " + base64.b64encode(("admin:" + admin_password).encode())), "Senha de administrador incorreta.")
+            user = {"id": "main", "revision": "1"}
         name = clean_name(data.group)
         names = [clean_name(n) for n in data.players]
         if not name or any(not n for n in names) or not data.passcode.strip():
@@ -142,13 +320,13 @@ def application(resources):
         fingerprint = digest(key, "setup", name, data.passcode, names)
         # Both unique keys are checked in the same insert as the immutable draw.
         rows = await query("""
-            INSERT INTO groups(id, name, name_key, passcode_hash, setup_hash, draw)
-            VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING id, name
+            INSERT INTO groups(id, name, name_key, passcode_hash, setup_hash, draw, owner_id)
+            SELECT ?, ?, ?, ?, ?, ?, id FROM organizers WHERE id=? AND revision=? ON CONFLICT DO NOTHING RETURNING id, name
         """, gid, name, name.casefold(), digest(key, "group", gid, data.passcode),
-            fingerprint, json.dumps(make_draw(names), ensure_ascii=False))
+            fingerprint, json.dumps(make_draw(names), ensure_ascii=False), user["id"], user["revision"])
         if rows:
             return rows[0]
-        existing = await query("SELECT id, name, setup_hash FROM groups WHERE id = ?", gid)
+        existing = await query("SELECT id, name, setup_hash FROM groups WHERE id = ? AND owner_id = ?", gid, user["id"])
         if existing and hmac.compare_digest(existing[0]["setup_hash"], fingerprint):
             return {"id": gid, "name": existing[0]["name"]}
         raise HTTPException(409, "Já existe um sorteio com esse nome ou identificador.")

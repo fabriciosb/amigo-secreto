@@ -3,11 +3,23 @@ import os
 import sqlite3
 from pathlib import Path
 
+from fastapi.responses import FileResponse
+from starlette.exceptions import HTTPException as StaticError
 from fastapi.staticfiles import StaticFiles
 
 from .game import application
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+class OrganizerPages(StaticFiles):
+    async def get_response(self, path, scope):
+        try:
+            return await super().get_response(path, scope)
+        except StaticError as exc:
+            if exc.status_code != 404 or "/" in path.strip("/") or "." in path:
+                raise
+            return FileResponse(ROOT / "public/index.html", status_code=404)
 
 
 def local_app(db_path, key, admin_password):
@@ -16,11 +28,17 @@ def local_app(db_path, key, admin_password):
     db_path = Path(db_path)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(db_path)) as db:
-        db.executescript((ROOT / "migrations/0001_draws.sql").read_text())
+        db.execute("PRAGMA foreign_keys = ON")
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        for path in sorted((ROOT / "migrations").glob("*.sql")):
+            number = int(path.name.split("_")[0])
+            if number > version:
+                db.executescript(f"BEGIN IMMEDIATE;\n{path.read_text()}\nPRAGMA user_version={number}; COMMIT;")
 
     async def query(sql, *params):
         db = sqlite3.connect(db_path, timeout=10)
         try:
+            db.execute("PRAGMA foreign_keys = ON")
             db.row_factory = sqlite3.Row
             with db:
                 return [dict(row) for row in db.execute(sql, params)]
@@ -28,7 +46,7 @@ def local_app(db_path, key, admin_password):
             db.close()
 
     app = application(lambda request: (query, key, admin_password))
-    app.mount("/", StaticFiles(directory=ROOT / "public", html=True), name="site")
+    app.mount("/", OrganizerPages(directory=ROOT / "public", html=True), name="site")
     return app
 
 

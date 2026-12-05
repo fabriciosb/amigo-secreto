@@ -106,3 +106,14 @@ legend{font-size:14px;font-weight:660;padding:0 4px}
   .art{height:164px;width:245px;justify-self:end;margin:-2px 8px 6px 0}.s1{font-size:28px}.s3{font-size:26px}.s2{font-size:14px}.stamp{font-size:20px}
   .inner-page{margin-top:20px}.empty,.row{padding:13px}.panel{border-radius:15px}.home-grid{padding-top:29px}
 }
+
+#management h2{margin:28px 0 14px;font-size:28px}
+#management details{margin:14px 0;border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+summary{cursor:pointer;font-weight:650}
+details form,#login-form{margin-top:18px}
+.actions,.manage-row{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.manage-row{justify-content:space-between;border-bottom:1px solid var(--line);padding:10px 0}
+.manage-row strong,#dialog-body li{overflow-wrap:anywhere}
+#identity,#panel-message{margin:12px 0}
+#dialog-body select{width:100%;font:inherit;padding:10px}
+.button.danger{color:#933325;border-color:#ce9e91}
