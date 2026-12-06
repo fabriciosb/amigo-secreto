@@ -7,7 +7,6 @@ const states = { new: "Ainda não aberto", locked: "Protegido por PIN", open: "A
 const siteRoot = new URL(document.documentElement.dataset.root, location.origin);
 const pagePath = location.pathname.slice(siteRoot.pathname.length).replace(/\/$/, "");
 const pageOwner = pagePath === "index.html" ? "" : pagePath;
-if (pageOwner) $("#group-heading").textContent = "Grupos de " + pageOwner;
 let group = null;
 let token = "";
 let view = "";
@@ -112,6 +111,12 @@ function emptyBox(title, message) {
     escapeHtml(title) + '</strong><p>' + escapeHtml(message) + '</p></div></div>';
 }
 
+function groupLabel(group) {
+  if (!group.event_date) return group.name;
+  const [year, month, day] = group.event_date.split("-");
+  return group.name + " (" + day + "/" + month + "/" + year + ")";
+}
+
 function listButton(name, state) {
   const button = document.createElement("button");
   button.type = "button";
@@ -128,15 +133,17 @@ async function loadGroups() {
   const version = ++homeVersion;
   const container = $("#groups");
   try {
-    const groups = await api(pageOwner ? "?owner=" + encodeURIComponent(pageOwner) : "");
+    const page = pageOwner ? await requestApi("/pages/" + encodeURIComponent(pageOwner)) : null;
+    const groups = page ? page.groups : await api("");
     if (version !== homeVersion || view !== "home") return;
+    if (page) $("#group-heading").textContent = "Grupos de " + page.display_name;
     container.className = "rows";
     container.replaceChildren();
     if (!groups.length) {
       container.innerHTML = emptyBox("Nenhum grupo disponível", "Os grupos aparecem aqui assim que o organizador finaliza o sorteio.");
     }
     for (const item of groups) {
-      const button = listButton(item.name);
+      const button = listButton(groupLabel(item));
       button.onclick = () => joinDialog(item);
       container.append(button);
     }
@@ -275,7 +282,7 @@ $("#setup").onsubmit = async event => {
   button.disabled = true;
   try {
     const result = await panelRequest("/groups", { data: {
-      request_id: setupId, group: fields.group.value, passcode: fields.passcode.value, players
+      request_id: setupId, group: fields.group.value, event_date: fields.event_date.value || null, passcode: fields.passcode.value, players
     } });
     setupId = crypto.randomUUID();
     form.reset();

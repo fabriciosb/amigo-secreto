@@ -101,6 +101,42 @@ class OrganizerTests(unittest.IsolatedAsyncioTestCase):
         await self.post("panel/login", {}, {"login": "convidado", "password": "inicial"}, 403)
         await self.login("convidado", "nova")
 
+    async def test_public_display_name_and_owner_event_date(self):
+        account = await self.post("panel/accounts", self.admin, {
+            "login": "maria", "display_name": "  Maria  Júlia ", "password": "senha"
+        })
+        auth = await self.login("maria", "senha")
+
+        async def page():
+            response = await self.client.get("/api/pages/maria")
+            self.assertEqual(response.status_code, 200)
+            return response.json()
+
+        self.assertEqual(await page(), {"display_name": "Maria Júlia", "groups": []})
+        setup = {"request_id": str(uuid4()), "group": "Festa", "passcode": "abc",
+                 "players": ["Maria", "José"], "event_date": "2028-02-29"}
+        gid = (await self.post("groups", auth, setup))["id"]
+        path = f"panel/groups/{gid}/date"
+        self.assertEqual((await page())["groups"][0]["event_date"], "2028-02-29")
+        await self.post(path, self.admin, {"event_date": None}, 403)
+        await self.post(path, auth, {"event_date": "2027-02-29"}, 422)
+        await self.post(path, auth, {"event_date": "31/12/2027"}, 422)
+        await self.post(path, auth, {"event_date": "2027-12-31"})
+        await self.post("groups", auth, setup)
+        self.assertEqual((await page())["groups"][0]["event_date"], "2027-12-31")
+        await self.post(f"panel/groups/{gid}/transfer", self.admin, {
+            "owner": account["id"], "destination": "main"})
+        await self.post(path, auth, {"event_date": None}, 403)
+        public = (await self.client.get("/api/groups")).json()
+        self.assertEqual(next(g for g in public if g["id"] == gid)["event_date"], "2027-12-31")
+        await self.post(path, self.admin, {"event_date": None})
+        public = (await self.client.get("/api/groups")).json()
+        self.assertNotIn("event_date", next(g for g in public if g["id"] == gid))
+        await self.post("panel/accounts", self.admin, {
+            "login": "outra", "display_name": "   ", "password": "senha"}, 422)
+        await self.invite("antiga")
+        self.assertEqual((await self.client.get("/api/pages/antiga")).json()["display_name"], "antiga")
+
     async def test_competing_transfer_and_delete(self):
         uid, auth = await self.invite("dona")
         gid = await self.group(auth, "Grupo")

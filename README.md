@@ -4,7 +4,7 @@
 
 ## Como jogar
 
-1. Entre no painel com seu login e senha. O login principal é `admin` e usa a senha administrativa existente. Em **Criar grupo**, informe um nome, um código e de 2 a 49 participantes. Clique em **Finalizar e sortear**.
+1. Entre no painel com seu login e senha. O login principal é `admin` e usa a senha administrativa existente. Em **Criar grupo**, informe um nome, um código e de 2 a 49 participantes. A data do evento é opcional. Clique em **Finalizar e sortear**. Em **Meus grupos → Editar data**, o proprietário pode definir, alterar ou remover a data.
 2. Use **Copiar link** e envie sua página e o código do grupo aos participantes. Cada pessoa escolhe o grupo, digita o código e seleciona o próprio nome.
 3. Ao abrir pela primeira vez, confirme seu nome e escolha se deseja criar um PIN de seis dígitos. Use **Ocultar e voltar** ao terminar.
 
@@ -14,7 +14,7 @@ O servidor embaralha os nomes uma vez e liga cada pessoa à seguinte, fechando u
 
 ## Organizar por convite
 
-O administrador principal cria contas em **Organizadores → Convidar organizador** e entrega o login e a senha inicial em particular. Cada convidado pode trocar a senha no painel. A página principal lista os grupos do administrador. O endereço de cada convidado termina no seu login, como `/amigo-secreto/ana`. O Pages serve a aplicação por seu arquivo `404.html` nesses caminhos; a resposta inicial é HTTP 404 e a aplicação verifica a existência da conta na API.
+O administrador principal cria contas em **Organizadores → Convidar organizador** com o nome que aparecerá na página pública de cada organizador e entrega o login e a senha inicial em particular. Cada convidado pode trocar a senha no painel. A página principal lista os grupos do administrador. O endereço de cada convidado termina no seu login, como `/amigo-secreto/ana`. O Pages serve a aplicação por seu arquivo `404.html` nesses caminhos; a resposta inicial é HTTP 404 e a aplicação verifica a existência da conta na API.
 
 O proprietário pode excluir um grupo confirmando seu nome. O administrador pode transferir qualquer grupo, preservando sorteio, acessos e PINs. Antes de excluir uma conta, confira os grupos no painel e transfira os que deseja preservar. A exclusão remove os grupos que ainda pertencem à conta.
 

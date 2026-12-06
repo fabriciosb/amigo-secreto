@@ -6,13 +6,14 @@ import re
 import secrets
 import time
 import unicodedata
+from datetime import date
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 from typing import Annotated, Literal
 
 Name = Annotated[str, Field(min_length=1, max_length=80)]
@@ -23,7 +24,19 @@ MAX_FAILURES = 8
 WINDOW_SECONDS = 300
 
 
+def calendar_date(value):
+    return date.fromisoformat(value).isoformat()
+
+
+EventDate = Annotated[str, Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"), AfterValidator(calendar_date)]
+
+
+class ChangeEventDate(BaseModel):
+    event_date: EventDate | None
+
+
 class Setup(BaseModel):
+    event_date: EventDate | None = None
     request_id: UUID
     group: Name
     passcode: Code
@@ -107,6 +120,10 @@ class Credentials(BaseModel):
     password: Code
 
 
+class Invitation(Credentials):
+    display_name: Name | None = None
+
+
 class PasswordChange(BaseModel):
     current: Code
     password: Code
@@ -179,21 +196,24 @@ def add_management(app, resources):
         user = await manager(request, resources)
         query, _, _ = resources(request)
         main = user["id"] == "main"
-        groups = (await query("SELECT id,name,owner_id FROM groups ORDER BY name_key") if main else
-                  await query("SELECT id,name,owner_id FROM groups WHERE owner_id=? ORDER BY name_key", user["id"]))
+        groups = (await query("SELECT id,name,owner_id,event_date FROM groups ORDER BY name_key") if main else
+                  await query("SELECT id,name,owner_id,event_date FROM groups WHERE owner_id=? ORDER BY name_key", user["id"]))
         accounts = await query("SELECT id,login FROM organizers ORDER BY login") if main else []
         return {"id": user["id"], "login": user["login"], "groups": groups, "accounts": accounts}
 
     @app.post("/api/panel/accounts")
-    async def invite(request: Request, data: Credentials):
+    async def invite(request: Request, data: Invitation):
         await manager(request, resources, main_only=True)
         query, key, _ = resources(request)
         check_new_login(data.login)
         check_password(data.password)
+        display_name = clean_name(data.display_name if data.display_name is not None else data.login)
+        if not display_name:
+            raise HTTPException(422, "Informe o nome do organizador.")
         uid = secrets.token_hex(16)
         rows = await query("""
-            INSERT INTO organizers VALUES (?,?,?,?) ON CONFLICT DO NOTHING RETURNING id,login
-        """, uid, data.login, digest(key, "password", uid, data.password), secrets.token_hex(12))
+            INSERT INTO organizers(id,login,password_hash,revision,display_name) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING id,login
+        """, uid, data.login, digest(key, "password", uid, data.password), secrets.token_hex(12), display_name)
         if not rows:
             raise HTTPException(409, "Esse login já está em uso.")
         return rows[0]
@@ -249,6 +269,19 @@ def add_management(app, resources):
             raise HTTPException(409, "Transferência indisponível. Verifique o proprietário e se já existe um grupo com esse nome no destino.")
         return {"ok": True}
 
+    @app.post("/api/panel/groups/{gid}/date")
+    async def change_event_date(gid: str, request: Request, data: ChangeEventDate):
+        user = await manager(request, resources)
+        query, _, _ = resources(request)
+        rows = await query("""
+            UPDATE groups SET event_date=nullif(?, '') WHERE id=? AND owner_id=?
+            AND EXISTS (SELECT 1 FROM organizers WHERE id=groups.owner_id AND revision=?)
+            RETURNING id
+        """, data.event_date or "", gid, user["id"], user["revision"])
+        if not rows:
+            raise HTTPException(403, "Apenas o proprietário atual pode editar a data deste grupo.")
+        return {"ok": True}
+
     @app.post("/api/panel/groups/{gid}/delete")
     async def delete_group(gid: str, request: Request, data: DeleteGroup):
         user = await manager(request, resources)
@@ -284,20 +317,32 @@ def application(resources):
 
     add_management(app, resources)
 
+    async def public_page(request, owner):
+        query, _, _ = resources(request)
+        rows = await query("""
+            SELECT coalesce(o.display_name, o.login) AS display_name, g.id, g.name, g.event_date
+            FROM organizers o LEFT JOIN groups g ON g.owner_id=o.id
+            WHERE o.login=? AND (o.id<>'main' OR ?=1)
+        """, owner if owner is not None else "admin", int(owner is None))
+        if not rows:
+            raise HTTPException(404, "Organizador não encontrado.")
+        groups = []
+        for row in rows:
+            if row["id"] is not None:
+                group = {"id": row["id"], "name": row["name"]}
+                if row["event_date"]:
+                    group["event_date"] = row["event_date"]
+                groups.append(group)
+        groups.sort(key=lambda group: alphabetical(group["name"]))
+        return {"display_name": rows[0]["display_name"], "groups": groups}
+
+    @app.get("/api/pages/{owner}")
+    async def organizer_page(owner: str, request: Request):
+        return await public_page(request, owner)
+
     @app.get("/api/groups")
     async def groups(request: Request, owner: str | None = None):
-        query, _, _ = resources(request)
-        if owner is None:
-            rows = await query("SELECT id,name FROM groups WHERE owner_id='main'")
-        else:
-            rows = await query("""
-                SELECT g.id,g.name FROM organizers o LEFT JOIN groups g ON g.owner_id=o.id
-                WHERE o.login=? AND o.id<>'main'
-            """, owner)
-            if not rows:
-                raise HTTPException(404, "Organizador não encontrado.")
-            rows = [row for row in rows if row["id"] is not None]
-        return sorted(rows, key=lambda row: alphabetical(row["name"]))
+        return (await public_page(request, owner))["groups"]
 
     @app.post("/api/groups")
     async def create(request: Request, data: Setup):
@@ -318,12 +363,14 @@ def application(resources):
             raise HTTPException(422, "Há nomes repetidos. Use um sobrenome ou apelido.")
         gid = str(data.request_id)
         fingerprint = digest(key, "setup", name, data.passcode, names)
+        if data.event_date is not None:
+            fingerprint = digest(key, "dated-setup", fingerprint, data.event_date)
         # Both unique keys are checked in the same insert as the immutable draw.
         rows = await query("""
-            INSERT INTO groups(id, name, name_key, passcode_hash, setup_hash, draw, owner_id)
-            SELECT ?, ?, ?, ?, ?, ?, id FROM organizers WHERE id=? AND revision=? ON CONFLICT DO NOTHING RETURNING id, name
+            INSERT INTO groups(id, name, name_key, passcode_hash, setup_hash, draw, event_date, owner_id)
+            SELECT ?, ?, ?, ?, ?, ?, nullif(?, ''), id FROM organizers WHERE id=? AND revision=? ON CONFLICT DO NOTHING RETURNING id, name
         """, gid, name, name.casefold(), digest(key, "group", gid, data.passcode),
-            fingerprint, json.dumps(make_draw(names), ensure_ascii=False), user["id"], user["revision"])
+            fingerprint, json.dumps(make_draw(names), ensure_ascii=False), data.event_date or "", user["id"], user["revision"])
         if rows:
             return rows[0]
         existing = await query("SELECT id, name, setup_hash FROM groups WHERE id = ? AND owner_id = ?", gid, user["id"])

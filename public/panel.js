@@ -111,7 +111,7 @@ function groupRow(group, accounts) {
   const row = document.createElement("div");
   row.className = "manage-row";
   const title = document.createElement("strong");
-  title.textContent = group.name;
+  title.textContent = groupLabel(group);
   const actions = document.createElement("div");
   actions.className = "actions";
   row.append(title, actions);
@@ -127,6 +127,12 @@ function groupRow(group, accounts) {
     }));
   }
   if (group.owner_id === dashboard.id) {
+    actions.append(action("Editar data", () => confirmAction("Editar data do evento",
+      '<p>' + escapeHtml(group.name) + '</p><label>Data do evento (opcional)<input type="date" name="event_date" max="9999-12-31" value="' +
+      escapeHtml(group.event_date || "") + '"></label><small>Deixe em branco para remover a data.</small>',
+      "Salvar data", fields => panelRequest("/panel/groups/" + group.id + "/date", {
+        data: { event_date: fields.get("event_date") || null }
+      }))));
     actions.append(action("Excluir grupo", () => confirmAction("Excluir grupo",
       '<p>O sorteio de <strong>' + escapeHtml(group.name) + '</strong> e seus PINs serão apagados.</p>' +
       '<label>Digite o nome do grupo para confirmar<input name="name" required autocomplete="off"></label>',
@@ -144,7 +150,7 @@ function accountCard(account, groups, accounts) {
   card.append(heading, action("Copiar link", () => share(account.login).click()));
   for (const group of groups) card.append(groupRow(group, accounts));
   card.append(action("Excluir conta", () => {
-    const list = groups.length ? "<ul>" + groups.map(g => "<li>" + escapeHtml(g.name) + "</li>").join("") +
+    const list = groups.length ? "<ul>" + groups.map(g => "<li>" + escapeHtml(groupLabel(g)) + "</li>").join("") +
       "</ul>" : "<p>Esta conta não possui grupos.</p>";
     confirmAction("Excluir conta", "<p>Excluir <strong>" + escapeHtml(account.login) +
       "</strong> e todos os grupos listados? Para preservar um grupo, volte e transfira-o antes.</p>" + list,

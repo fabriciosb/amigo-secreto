@@ -66,6 +66,7 @@
         <h2>Meus grupos</h2><div id="my-groups" class="rows"></div>
         <details id="new-group"><summary>Criar grupo</summary>
         <form id="setup">
+          <label>Data do evento (opcional)<input type="date" name="event_date" max="9999-12-31"></label>
           <label>Nome do grupo<input required name="group" maxlength="80" placeholder="Ex.: Natal em família"></label>
           <label>Código do grupo<input required name="passcode" type="password" maxlength="128" autocomplete="new-password" aria-describedby="code-tip"></label>
           <small id="code-tip">Compartilhe esse código com os participantes.</small>
@@ -85,6 +86,7 @@
           <h2>Organizadores</h2>
           <details><summary>Convidar organizador</summary><form id="invite-form">
             <label>Login do convidado<input required name="login" pattern="[a-z0-9][a-z0-9\-]{0,39}" maxlength="40" autocapitalize="none" autocomplete="off"></label>
+            <label>Nome do organizador<input required name="display_name" maxlength="80" placeholder="Nome exibido na página do grupo"></label>
             <label>Senha inicial<input required name="password" type="password" maxlength="128" autocomplete="new-password"></label>
             <p class="error" role="alert" hidden></p><button class="button primary">Criar conta</button>
           </form></details>
