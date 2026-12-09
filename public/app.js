@@ -117,12 +117,15 @@ function groupLabel(group) {
   return group.name + " (" + day + "/" + month + "/" + year + ")";
 }
 
+
+
+
+
 const envelopeShapes = {
   new: '<rect x="3" y="7" width="26" height="19" rx="3"/><path d="m4 9 12 9 12-9"/>',
   open: '<path d="M3 13 15 4a1.7 1.7 0 0 1 2 0l12 9v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z"/>' +
     '<path d="M8 16v-5h16v5M3 13l13 9 13-9"/>',
-  locked: '<path d="M16 25H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h21a2 2 0 0 1 2 2v5M4 9l11 8 12-8"/>' +
-    '<rect x="18" y="20" width="12" height="9" rx="2"/><path d="M20.5 20v-2.5a3.5 3.5 0 0 1 7 0V20M24 24v2"/>'
+  locked: '<path d="M28.2 11.2c.67.5 1.07 1.3 1.07 2.13v13.34A2.67 2.67 0 0 1 26.6 29.33H5.4a2.67 2.67 0 0 1-2.67-2.66V13.33c0-.84.4-1.62 1.07-2.13l10.67-8a2.67 2.67 0 0 1 3.2 0l10.53 8Z" />  <path d="M29.27 13.33 17.3 20.93a2.6 2.6 0 0 1-2.6 0L2.73 13.33" />  <rect x="12" y="10" width="8" height="6" rx="1.5" fill="white" />  <path d="M14 10v-2a2 2 0 0 1 4 0v2" />'
 };
 
 function envelopeIcon(state) {
