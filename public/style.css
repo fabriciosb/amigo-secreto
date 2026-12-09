@@ -29,6 +29,8 @@ h2{font-size:clamp(30px,3.2vw,42px)}
 .button{display:inline-flex;align-items:center;justify-content:center;gap:16px;min-height:45px;padding:11px 20px;border-radius:10px;border:1px solid var(--line);text-decoration:none;background:#fff;color:var(--ink);font-size:14px;font-weight:700}
 .button.primary{background:var(--green);border-color:var(--green);color:white}
 .button.primary:hover{background:#103e35}
+.button[data-add-pin]{background:#ffda55;border-color:#cda22b;color:#332900}
+.button[data-add-pin]:hover{background:#f5cb38}
 .button span{font-size:18px;line-height:1}
 button:disabled{cursor:wait;opacity:.64}
 .art{position:relative;width:min(100%,464px);height:330px;justify-self:center;container-type:inline-size;pointer-events:none}
