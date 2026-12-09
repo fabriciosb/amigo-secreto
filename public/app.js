@@ -222,17 +222,32 @@ function expireSession(item) {
 
 const pinInput = '<label id="pin-field">PIN de 6 dígitos<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" required autocomplete="off"></label>';
 
-function participantDialog(player) {
+function participantDialog(player, addingPin = false) {
   const isNew = player.state === "new";
   const firstOptions = '<label class="check"><input type="checkbox" required>Este é o meu nome</label>' +
     '<fieldset><legend>Como deseja abrir?</legend><label class="choice"><input type="radio" name="mode" value="protect" checked>Criar PIN de 6 dígitos</label>' +
     '<label class="choice"><input type="radio" name="mode" value="open">Continuar sem PIN</label></fieldset>';
-  const intro = isNew ? "Qualquer pessoa com o código do grupo pode abrir um nome pela primeira vez. Crie um PIN para proteger as próximas consultas ou deixe seu resultado acessível ao grupo." :
-    player.state === "locked" ? "Digite seu PIN para consultar o sorteio." : "Este nome foi aberto sem PIN.";
+  let intro, fields = "", submitLabel = "Revelar amigo secreto →";
+  if (addingPin) {
+    intro = "Crie um PIN de seis dígitos para proteger as próximas consultas a este envelope.";
+    fields = pinInput;
+    submitLabel = "Salvar PIN";
+  } else if (isNew) {
+    intro = "Qualquer pessoa com o código do grupo pode abrir um nome pela primeira vez. Crie um PIN para proteger as próximas consultas ou deixe seu resultado acessível ao grupo.";
+    fields = firstOptions + pinInput;
+  } else if (player.state === "locked") {
+    intro = "Digite seu PIN para consultar o sorteio.";
+    fields = pinInput;
+  } else {
+    intro = "Este nome foi aberto sem PIN.";
+  }
+  const offerPin = player.state === "open" && !addingPin;
   modal('<h2 id="dialog-title">' + escapeHtml(player.name) + '</h2><p>' + intro + '</p><form>' +
-    (isNew ? firstOptions : "") + (player.state !== "open" ? pinInput : "") + errorSlot +
-    '<button class="button primary">Revelar amigo secreto →</button></form>');
+    fields + errorSlot + '<button type="submit" class="button primary">' + submitLabel + '</button>' +
+    (offerPin ? '<button type="button" class="button" data-add-pin>Proteger este envelope com uma senha</button>' : "") +
+    '</form>');
   const form = body.querySelector("form");
+  if (offerPin) form.querySelector("[data-add-pin]").onclick = () => participantDialog(player, true);
   if (isNew) form.onchange = () => {
     const protect = form.elements.mode.value === "protect";
     form.querySelector("#pin-field").hidden = !protect;
@@ -244,24 +259,35 @@ function participantDialog(player) {
     const button = form.querySelector("button");
     button.disabled = true;
     const current = group;
-    const data = { action: isNew ? form.elements.mode.value : "reopen" };
+    const path = "/" + current.id + "/players/" + player.id;
+    const data = addingPin ? {} : { action: isNew ? form.elements.mode.value : "reopen" };
     if (form.elements.pin && !form.elements.pin.disabled) data.pin = form.elements.pin.value;
+    if (offerPin) form.querySelector("[data-add-pin]").disabled = true;
     try {
-      const result = await api("/" + current.id + "/players/" + player.id + "/reveal",
+      const result = await api(path + (addingPin ? "/pin" : "/reveal"),
         { data, authorization: "Bearer " + token });
-      if (!form.isConnected || group !== current || document.hidden) return;
+      if (!form.isConnected || group !== current) return;
+      if (addingPin) {
+        closeModal();
+        return;
+      }
+      if (document.hidden) return;
       modal('<h2 id="dialog-title">Você tirou…</h2><div class="reveal"><span aria-hidden="true">✷</span><strong>' +
         escapeHtml(result.recipient) + '</strong></div><button class="button primary full">Ocultar e voltar</button>');
       body.querySelector("button").onclick = closeModal;
     } catch (err) {
       if (!form.isConnected || group !== current) return;
       if (err.status === 401) expireSession(current);
-      else if (err.status === 409) {
-        modal('<h2 id="dialog-title">Nome atualizado</h2><p>' + escapeHtml(err.message) +
+      else if (err.status === 409 || (offerPin && err.status === 403)) {
+        const message = err.status === 409 ? err.message : "Este envelope agora exige um PIN.";
+        modal('<h2 id="dialog-title">Nome atualizado</h2><p>' + escapeHtml(message) +
           '</p><button class="button primary full">Voltar à lista</button>');
         body.querySelector("button").onclick = closeModal;
       } else showError(form, err.message);
-    } finally { button.disabled = false; }
+    } finally {
+      button.disabled = false;
+      if (offerPin) form.querySelector("[data-add-pin]").disabled = false;
+    }
   };
 }
 

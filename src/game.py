@@ -47,6 +47,10 @@ class Join(BaseModel):
     passcode: Code
 
 
+class SetPin(BaseModel):
+    pin: Pin
+
+
 class Reveal(BaseModel):
     action: Literal["protect", "open", "reopen"]
     pin: Pin | None = None
@@ -401,6 +405,19 @@ def application(resources):
         states = {r["player_id"]: "locked" if r["locked"] else "open" for r in rows}
         return [{"id": p["id"], "name": p["name"], "state": states.get(p["id"], "new")}
                 for p in members]
+
+    @app.post("/api/groups/{gid}/players/{pid}/pin")
+    async def protect_open_envelope(gid: str, pid: str, data: SetPin, request: Request):
+        query, key, _ = resources(request)
+        require_session(request, key, gid)
+        rows = await query("""
+            UPDATE openings SET pin_hash = ?
+            WHERE group_id = ? AND player_id = ? AND pin_hash IS NULL
+            RETURNING player_id
+        """, digest(key, "pin", gid, pid, data.pin), gid, pid)
+        if not rows:
+            raise HTTPException(409, "Este envelope já não está aberto sem PIN. Consulte a lista atualizada.")
+        return {"state": "locked"}
 
     @app.post("/api/groups/{gid}/players/{pid}/reveal")
     async def reveal(gid: str, pid: str, data: Reveal, request: Request):

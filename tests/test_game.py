@@ -88,6 +88,34 @@ class GameTests(unittest.IsolatedAsyncioTestCase):
         roster = (await self.client.get(path + "/players", headers=auth)).json()
         self.assertEqual([p["state"] for p in roster], ["locked", "open", "new"])
 
+    async def test_protect_previously_opened_envelope(self):
+        path, auth, _, _ = await self.create()
+        _, wrong_group, _, _ = await self.create()
+        players = (await self.client.get(path + "/players", headers=auth)).json()
+        member = path + "/players/" + players[0]["id"]
+        protect, reveal = member + "/pin", member + "/reveal"
+        pins = ["001234", "765432"]
+        async def save(pin, headers):
+            return await self.client.post(protect, headers=headers, json={"pin": pin})
+
+        self.assertEqual((await save(pins[0], auth)).status_code, 409)
+        opened = await self.client.post(reveal, headers=auth, json={"action": "open"})
+        self.assertEqual(opened.status_code, 200)
+        for headers in [{}, wrong_group]:
+            self.assertEqual((await save(pins[0], headers)).status_code, 401)
+        self.assertEqual((await save("12345", auth)).status_code, 422)
+        claims = await asyncio.gather(*(save(pin, auth) for pin in pins))
+        self.assertEqual(sorted(r.status_code for r in claims), [200, 409])
+        winner = next(i for i, r in enumerate(claims) if r.status_code == 200)
+        self.assertEqual(claims[winner].json(), {"state": "locked"})
+        self.assertEqual((await save(pins[1-winner], auth)).status_code, 409)
+        for data in [{"action": "reopen"}, {"action": "reopen", "pin": pins[1-winner]}]:
+            self.assertEqual((await self.client.post(reveal, headers=auth, json=data)).status_code, 403)
+        unlocked = await self.client.post(reveal, headers=auth, json={"action": "reopen", "pin": pins[winner]})
+        self.assertEqual(unlocked.json(), opened.json())
+        roster = (await self.client.get(path + "/players", headers=auth)).json()
+        self.assertEqual([p["state"] for p in roster], ["locked", "new", "new"])
+
     async def test_validation_and_rate_limit(self):
         path, _, data, admin = await self.create()
         for names in [["Ana"], [str(i) for i in range(50)], ["Ágata", "A\u0301gata "], [" ", "B"]]:

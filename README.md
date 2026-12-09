@@ -8,7 +8,7 @@
 2. Use **Copiar link** e envie sua página e o código do grupo aos participantes. Cada pessoa escolhe o grupo, digita o código e seleciona o próprio nome.
 3. Ao abrir pela primeira vez, confirme seu nome e escolha se deseja criar um PIN de seis dígitos. Use **Ocultar e voltar** ao terminar.
 
-A lista mostra **Ainda não aberto** em azul, **Protegido por PIN** em verde e **Aberto sem PIN** em âmbar. O primeiro acesso a um nome depende da confiança entre os participantes. Quem conhece o código pode abrir um nome disponível. Guarde seu PIN para consultas futuras.
+A lista mostra **Ainda não aberto** em azul, **Protegido por PIN** em verde e **Aberto sem PIN** em âmbar. O primeiro acesso a um nome depende da confiança entre os participantes. Quem conhece o código pode abrir um nome disponível. Em um envelope **Aberto sem PIN**, o botão **Proteger este envelope com uma senha** permite definir um PIN de seis dígitos sem revelar o destinatário. Guarde seu PIN para consultas futuras.
 
 O servidor embaralha os nomes uma vez e liga cada pessoa à seguinte, fechando um único ciclo. A página pública exibe os nomes dos grupos. A lista de participantes exige o código e aparece em ordem alfabética. Cada consulta autorizada ao sorteio retorna apenas um destinatário.
 
