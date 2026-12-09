@@ -68,7 +68,7 @@
         <form id="setup">
           <label>Data do evento (opcional)<input type="date" name="event_date" max="9999-12-31"></label>
           <label>Nome do grupo<input required name="group" maxlength="80" placeholder="Ex.: Natal em família"></label>
-          <label>Código do grupo<input required name="passcode" type="password" maxlength="128" autocomplete="new-password" aria-describedby="code-tip"></label>
+          <label>Código de acesso ao grupo<input required name="passcode" type="password" maxlength="128" autocomplete="new-password" aria-describedby="code-tip"></label>
           <small id="code-tip">Compartilhe esse código com os participantes.</small>
           <label>Participantes<textarea required name="players" rows="6" placeholder="Ana&#10;Bruno&#10;Clara" aria-describedby="players-tip"></textarea></label>
           <small id="players-tip">Um nome por linha, de 2 a 49 pessoas. Diferencie nomes iguais com um sobrenome ou apelido.</small>
@@ -84,8 +84,8 @@
         </details>
         <section id="accounts-section" hidden>
           <h2>Organizadores</h2>
-          <details><summary>Convidar organizador</summary><form id="invite-form">
-            <label>Login do convidado<input required name="login" pattern="[a-z0-9][a-z0-9\-]{0,39}" maxlength="40" autocapitalize="none" autocomplete="off"></label>
+          <details><summary>Cadastrar organizador</summary><form id="invite-form">
+            <label>Login do organizador<input required name="login" pattern="[a-z0-9][a-z0-9\-]{0,39}" maxlength="40" autocapitalize="none" autocomplete="off"></label>
             <label>Nome do organizador<input required name="display_name" maxlength="80" placeholder="Nome exibido na página do grupo"></label>
             <label>Senha inicial<input required name="password" type="password" maxlength="128" autocomplete="new-password"></label>
             <p class="error" role="alert" hidden></p><button class="button primary">Criar conta</button>
@@ -98,7 +98,7 @@
       <a class="back" href="#inicio">← Sair do grupo</a>
       <div class="panel">
         <h1 id="roster-title"></h1>
-        <p>Selecione seu próprio nome para abrir o sorteio.</p>
+        <p>Selecione o evelope com <strong>seu próprio nome</strong> para abrir o sorteio.</p>
         <div id="members" class="rows" aria-live="polite"></div>
       </div>
     </section>

@@ -3,7 +3,7 @@
 const $ = (selector) => document.querySelector(selector);
 const dialog = $("#dialog");
 const body = $("#dialog-body");
-const states = { new: "Ainda não aberto", locked: "Protegido por PIN", open: "Aberto sem PIN" };
+const states = { new: "Envelope lacrado", locked: "Conteúdo já acessado e protegido por PIN", open: "Conteúdo já acessado e desprotegido" };
 const siteRoot = new URL(document.documentElement.dataset.root, location.origin);
 const pagePath = location.pathname.slice(siteRoot.pathname.length).replace(/\/$/, "");
 const pageOwner = pagePath === "index.html" ? "" : pagePath;
@@ -233,13 +233,13 @@ function participantDialog(player, addingPin = false) {
     fields = pinInput;
     submitLabel = "Salvar PIN";
   } else if (isNew) {
-    intro = "Qualquer pessoa com o código do grupo pode abrir um nome pela primeira vez. Crie um PIN para proteger as próximas consultas ou deixe seu resultado acessível ao grupo.";
+    intro = "O evelope ficará permanentemente marcado como aberto. Crie uma senha (PIN) para proteger as próximas consultas. Não há como recuperar senhas esquecidas. Sem senha, o resultado ficará aberto ao grupo e não será possível identificar se outra pessoa o visualizou.";
     fields = firstOptions + pinInput;
   } else if (player.state === "locked") {
-    intro = "Digite seu PIN para consultar o sorteio.";
+    intro = "Digite a senha criada para consultar novamente o resultado do sorteio.";
     fields = pinInput;
   } else {
-    intro = "Este nome foi aberto sem PIN.";
+    intro = "Este envelope foi aberto e não foi definido um PIN.";
   }
   const offerPin = player.state === "open" && !addingPin;
   modal('<h2 id="dialog-title">' + escapeHtml(player.name) + '</h2><p>' + intro + '</p><form>' +
