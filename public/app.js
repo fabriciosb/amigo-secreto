@@ -247,7 +247,7 @@ function participantDialog(player, addingPin = false) {
     fields = pinInput;
     submitLabel = "Salvar PIN";
   } else if (isNew) {
-    intro = "O evelope ficará permanentemente marcado como aberto. Crie uma senha (PIN) para proteger as próximas consultas. Não há como recuperar senhas esquecidas. Sem senha, o resultado ficará aberto ao grupo e não será possível identificar se outra pessoa o visualizou.";
+    intro = "O evelope ficará permanentemente marcado como aberto. Crie uma senha (PIN) para proteger as próximas consultas ou deixe o resultado aberto a todos do grupo. Não há como recuperar senhas esquecidas.";
     fields = firstOptions + pinInput;
   } else if (player.state === "locked") {
     intro = "Digite a senha criada para consultar novamente o resultado do sorteio.";
