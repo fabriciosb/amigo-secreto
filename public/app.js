@@ -117,13 +117,27 @@ function groupLabel(group) {
   return group.name + " (" + day + "/" + month + "/" + year + ")";
 }
 
+const envelopeShapes = {
+  new: '<rect x="3" y="7" width="26" height="19" rx="3"/><path d="m4 9 12 9 12-9"/>',
+  open: '<path d="M3 13 15 4a1.7 1.7 0 0 1 2 0l12 9v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z"/>' +
+    '<path d="M8 16v-5h16v5M3 13l13 9 13-9"/>',
+  locked: '<path d="M16 25H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h21a2 2 0 0 1 2 2v5M4 9l11 8 12-8"/>' +
+    '<rect x="18" y="20" width="12" height="9" rx="2"/><path d="M20.5 20v-2.5a3.5 3.5 0 0 1 7 0V20M24 24v2"/>'
+};
+
+function envelopeIcon(state) {
+  return '<svg viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="currentColor" ' +
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false">' +
+    envelopeShapes[state] + '</svg>';
+}
+
 function listButton(name, state) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "row";
-  const initials = Array.from(name.trim())[0].toLocaleUpperCase("pt-BR");
+  const badge = state ? envelopeIcon(state) : escapeHtml(Array.from(name.trim())[0].toLocaleUpperCase("pt-BR"));
   button.innerHTML = '<span aria-hidden="true" class="avatar ' + (state ? "state-" + state : "") +
-    '">' + escapeHtml(initials) + '</span><span class="member-text"><strong>' + escapeHtml(name) +
+    '">' + badge + '</span><span class="member-text"><strong>' + escapeHtml(name) +
     '</strong>' + (state ? '<span class="status">' + states[state] + '</span>' : "") +
     '</span><span class="chevron" aria-hidden="true">›</span>';
   return button;
